@@ -202,7 +202,8 @@
     const links = byId("downloads-list").querySelectorAll("a");
     assert(links.length === 2);
     assert(await (await app.fetch(links[0].href)).text() === "Codigo,Nombre\r\n10A,Ana\r\n1002,Bea");
-    assert(await (await app.fetch(links[1].href)).text() === "Codigo,Nombre\r\n,Sin código 1\r\n,Sin código 2");
+    const secondPart = await (await app.fetch(links[1].href)).text();
+    assert(secondPart === "Codigo,Nombre\r\n,Sin código 1\r\n,Sin código 2", secondPart);
   });
   await test("División recupera filas fuera del rango declarado por el XLSX", async () => {
     const workbook = app.XLSX.utils.book_new();
@@ -272,6 +273,7 @@
     }
     await upload("file-input", [csv("nuevo.csv", masterText)]);
     assert(!card.classList.contains("has-results"));
+    await finishAnimation();
   });
   await test("Favicon local disponible", async () => {
     const icon = doc.querySelector('link[rel="icon"]');

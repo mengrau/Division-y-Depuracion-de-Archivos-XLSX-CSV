@@ -1,9 +1,26 @@
 function createSpreadsheetTools() {
   async function readWorksheetForSplit(file) {
-    const data = await file.arrayBuffer();
+    let data = await file.arrayBuffer();
+    const extension = getFileExtension(file.name);
     const options = { dense: true };
+    if (extension === "csv") {
+      const bytes = new Uint8Array(data);
+      let encoding = "utf-8";
+      if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+        encoding = "utf-16le";
+      } else if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+        encoding = "utf-16be";
+      }
+
+      try {
+        data = new TextDecoder(encoding, { fatal: true }).decode(bytes);
+        options.type = "string";
+      } catch {
+        // Let SheetJS handle legacy encodings.
+      }
+    }
     // Read XLSX sheet metadata first to avoid parsing the cells of unused sheets.
-    const workbook = parseWorkbook(data, getFileExtension(file.name) === "xlsx" ? { ...options, sheets: [] } : options);
+    const workbook = parseWorkbook(data, extension === "xlsx" ? { ...options, sheets: [] } : options);
     const visibleSheetNames = (workbook.SheetNames ?? []).filter((_, index) => !workbook.Workbook?.Sheets?.[index]?.Hidden);
     const sheetName = visibleSheetNames[0];
 
