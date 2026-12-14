@@ -581,7 +581,9 @@ async function handleMasterFileSelection() {
     const { header, dataRows, columnCount } = separarEncabezadoYDatos(rows);
     const validDataRows = dataRows.filter(rowHasData);
 
-    validateWorkbookData(validDataRows);
+    if (!validDataRows.length) {
+      throw new Error("El archivo debe contener al menos una fila de datos válida.");
+    }
 
     masterFileData = {
       fileName: file.name,

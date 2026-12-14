@@ -3,7 +3,7 @@
 ## Suite de integracion en navegador
 
 Inicia `python -m http.server 8000` y abre `http://localhost:8000/tests/browser.html`.
-La suite ejecuta 22 escenarios con archivos sinteticos y dependencias reales de XLSX y ZIP:
+La suite ejecuta 23 escenarios con archivos sinteticos y dependencias reales de XLSX y ZIP:
 
 - Unir CSV con y sin encabezado y quitar duplicados.
 - Reutilizar la lista en el maestro sin subirla nuevamente.
@@ -11,6 +11,7 @@ La suite ejecuta 22 escenarios con archivos sinteticos y dependencias reales de 
 - Invalidar resultados cuando cambia la fuente o el archivo maestro.
 - Cambiar los CSV unidos sin afectar un resultado basado en una lista independiente.
 - Filtrar maestros CSV/Excel, sin encabezado y con todas las filas excluidas.
+- Rechazar un maestro sin filas válidas y recuperar el filtrado al cargar otro archivo.
 - Mantener nombre base, espacios y acentos al agregar `_excluidos.csv`.
 - Bloquear listas vacias, dividir archivos y crear ZIP.
 - Quitar duplicados antes de dividir, conservando la primera fila de cada código y las filas sin código.

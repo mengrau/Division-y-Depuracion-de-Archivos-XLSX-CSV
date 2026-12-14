@@ -128,6 +128,7 @@
     const data = app.XLSX.write(wb, { bookType: "xlsx", type: "array" });
     navigate("maestro");
     await upload("master-file-input", [new app.File([data], "Maestro Bogotá.xlsx")]);
+    assert(byId("master-summary").textContent.includes("Archivo maestro cargado correctamente."));
     assert(byId("download-filtered-button").disabled);
     click("filter-master-button");
     click("download-filtered-button");
@@ -145,6 +146,21 @@
     click("filter-master-button");
     click("download-filtered-button");
     assert(await content() === "Codigo,Nombre");
+  });
+  await test("Maestro sin filas válidas bloquea la descarga y permite cargar otro archivo", async () => {
+    await upload("master-file-input", [csv("maestro_vacio.csv", "Codigo,Nombre\n,\n,")]);
+    assert(byId("master-summary").textContent.includes("El archivo debe contener al menos una fila de datos válida."));
+    assert(byId("download-filtered-button").disabled);
+    click("filter-master-button");
+    assert(byId("download-filtered-button").disabled);
+
+    await upload("master-file-input", [csv("maestro_nuevo.csv", "Codigo,Nombre\n1001,Ana\n1004,Dan")]);
+    assert(byId("master-summary").textContent.includes("Archivo maestro cargado correctamente."));
+    click("filter-master-button");
+    assert(!byId("download-filtered-button").disabled);
+    click("download-filtered-button");
+    assert(downloaded.name === "maestro_nuevo_excluidos.csv");
+    assert(await content() === "Codigo,Nombre\r\n1001,Ana");
   });
   await test("Lista inválida bloquea filtrado y descarga", async () => {
     await upload("master-clients-input", [csv("vacia.csv", "Codigo")]);
