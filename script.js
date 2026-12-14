@@ -1,8 +1,26 @@
+const {
+  parseWorkbook,
+  getRowsFromWorksheet,
+  normalizeRows,
+  obtenerFilasValidas,
+  obtenerCodigoCliente,
+  archivoTieneEncabezado,
+  separarEncabezadoYDatos,
+  toCsv,
+  limpiarCliente,
+  getFileExtension,
+  removeFileExtension,
+  sanitizeFileBaseName,
+  rowHasData
+} = createSpreadsheetTools();
+
 const allowedExtensions = ["xlsx", "xls", "csv"];
+const splitCard = document.getElementById("dividir");
 const fileInput = document.getElementById("file-input");
 const rowsInput = document.getElementById("rows-input");
 const processButton = document.getElementById("process-button");
 const statusMessages = document.getElementById("status-messages");
+const splitProgress = document.getElementById("split-progress");
 const downloadsList = document.getElementById("downloads-list");
 const downloadCount = document.getElementById("download-count");
 const downloadAllButton = document.getElementById("download-all-button");
@@ -27,6 +45,7 @@ const prepareMergeLink = document.getElementById("prepare-merge-link");
 let generatedUrls = [];
 let generatedDownloadItems = [];
 let generatedArchiveName = "archivos_csv.zip";
+let splitPanelAnimations = [];
 let clientesDepurados = null;
 let clientesDepuradosBlob = null;
 let masterClientList = null;
@@ -193,34 +212,108 @@ async function processSelectedFile() {
   }
 
   setProcessingState(true);
-  showMessages([{ text: "Procesando archivo...", type: "info" }]);
+  showSplitProgress("Procesando archivo…");
 
   try {
-    ensureSheetJsIsAvailable();
-
     const file = fileInput.files[0];
     const rowsPerFile = Number.parseInt(rowsInput.value, 10);
-    const workbook = await readWorkbook(file);
-    const worksheet = getFirstWorksheet(workbook);
-    const allRows = getRowsFromWorksheet(worksheet);
-    const normalizedRows = normalizeRows(allRows);
-    const { header, dataRows } = separarEncabezadoYDatos(normalizedRows);
+    const result = await splitInWorker(file, rowsPerFile);
+    const { parts, fileBaseName } = result;
 
-    validateWorkbookData(dataRows);
-
-    const parts = splitRows(dataRows, rowsPerFile);
-    const fileBaseName = sanitizeFileBaseName(removeFileExtension(file.name));
-    const downloadItems = createCsvDownloads(fileBaseName, header, parts);
-    const messages = buildSuccessMessages(file, workbook, dataRows.length, downloadItems.length);
-
+    showSplitProgress("Preparando las descargas…", parts.length, parts.length);
+    await renderDownloads(parts);
     generatedArchiveName = `${fileBaseName}_partes_csv.zip`;
-    renderDownloads(downloadItems);
-    showMessages(messages);
+    splitProgress.hidden = true;
+    showMessages(buildSuccessMessages(result));
+    setSplitResultsLayout(true);
   } catch (error) {
+    clearDownloads();
     showMessages([{ text: error.message || "No fue posible procesar el archivo.", type: "error" }]);
   } finally {
     setProcessingState(false);
   }
+}
+
+function showSplitProgress(text, completed, total) {
+  splitProgress.hidden = false;
+  if (total === undefined) {
+    splitProgress.removeAttribute("value");
+  } else {
+    splitProgress.max = total;
+    splitProgress.value = completed;
+  }
+  showMessages([{ text, type: "info" }]);
+}
+
+function runSplitWorker(createTools, sheetJsUrl) {
+  self.onmessage = async ({ data: { file, rowsPerFile } }) => {
+    try {
+      try {
+        importScripts(sheetJsUrl);
+      } catch {
+        throw new Error("No se pudo cargar la librería SheetJS/xlsx. Revisa tu conexión a internet.");
+      }
+      const result = await createTools().splitWorkbook(file, rowsPerFile, (text, completed, total) => {
+        self.postMessage({ type: "progress", text, completed, total });
+      });
+      self.postMessage({ type: "result", result });
+    } catch (error) {
+      self.postMessage({ type: "error", text: error.message });
+    }
+  };
+}
+
+async function splitInWorker(file, rowsPerFile) {
+  const sheetJsUrl = document.getElementById("sheetjs-script").src;
+  // The Blob entry point also lets the worker start when index.html is opened directly.
+  const source = `(${runSplitWorker})(${createSpreadsheetTools}, ${JSON.stringify(sheetJsUrl)});`;
+  const workerUrl = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+  let worker;
+  try {
+    worker = new Worker(workerUrl);
+    return await new Promise((resolve, reject) => {
+      worker.onmessage = ({ data }) => {
+        if (data.type === "progress") {
+          showSplitProgress(data.text, data.completed, data.total);
+        } else if (data.type === "result") {
+          resolve(data.result);
+        } else {
+          reject(new Error(data.text));
+        }
+      };
+      const fail = () => reject(new Error("No fue posible ejecutar el procesamiento en segundo plano."));
+      worker.onerror = fail;
+      worker.onmessageerror = fail;
+      worker.postMessage({ file, rowsPerFile });
+    });
+  } finally {
+    worker?.terminate();
+    URL.revokeObjectURL(workerUrl);
+  }
+}
+
+function setSplitResultsLayout(hasResults) {
+  if (splitCard.classList.contains("has-results") === hasResults) {
+    return;
+  }
+
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !splitCard.animate) {
+    splitCard.classList.toggle("has-results", hasResults);
+    return;
+  }
+
+  const panels = [...splitCard.querySelectorAll(".input-panel, .output-panel, .file-dropzone")];
+  const previousHeights = panels.map((panel) => panel.offsetHeight);
+  splitPanelAnimations.forEach((animation) => animation.cancel());
+  splitCard.classList.toggle("has-results", hasResults);
+  const nextHeights = panels.map((panel) => panel.offsetHeight);
+  splitPanelAnimations = panels.map((panel, index) => {
+    const frames = [previousHeights[index], nextHeights[index]].map((size) => {
+      const height = `${size}px`;
+      return { height, minHeight: height, flexBasis: height, overflow: "clip" };
+    });
+    return panel.animate(frames, { duration: 300, easing: "ease-in-out" });
+  });
 }
 
 function validateInputs() {
@@ -257,13 +350,7 @@ function ensureZipLibraryIsAvailable() {
 }
 
 async function readWorkbook(file) {
-  const data = await file.arrayBuffer();
-
-  try {
-    return XLSX.read(data, { type: "array", raw: false });
-  } catch (error) {
-    throw new Error("El archivo no es válido o no pudo leerse con SheetJS/xlsx.");
-  }
+  return parseWorkbook(await file.arrayBuffer());
 }
 
 function getFirstWorksheet(workbook) {
@@ -274,132 +361,21 @@ function getFirstWorksheet(workbook) {
   return workbook.Sheets[workbook.SheetNames[0]];
 }
 
-function getRowsFromWorksheet(worksheet) {
-  const rows = XLSX.utils.sheet_to_json(worksheet, {
-    header: 1,
-    defval: "",
-    blankrows: true,
-    raw: false
-  });
-
-  if (!rows.length) {
-    throw new Error("El archivo no tiene datos.");
-  }
-
-  return rows;
-}
-
-function normalizeRows(rows) {
-  const maxColumns = rows.reduce((max, row) => Math.max(max, row.length), 0);
-
-  return rows.map((row) => {
-    const normalizedRow = Array.from({ length: maxColumns }, (_, index) => row[index] ?? "");
-    return normalizedRow.map((value) => valueToText(value));
-  });
-}
-
-function obtenerFilasValidas(filas) {
-  if (!filas || filas.length === 0) {
-    return [];
-  }
-
-  return archivoTieneEncabezado(filas) ? filas.slice(1) : filas;
-}
-
-function obtenerCodigoCliente(fila) {
-  return limpiarCliente(fila?.[0]);
-}
-
-function archivoTieneEncabezado(filas) {
-  const primerValorPrimeraColumna = obtenerCodigoCliente(filas?.[0]);
-  return !primerValorPrimeraColumna.startsWith("1");
-}
-
-function separarEncabezadoYDatos(filas) {
-  const tieneEncabezado = archivoTieneEncabezado(filas);
-
-  return {
-    tieneEncabezado,
-    header: tieneEncabezado ? filas[0] : null,
-    dataRows: obtenerFilasValidas(filas),
-    columnCount: filas.reduce((max, row) => Math.max(max, row.length), 0)
-  };
-}
-
-function validateWorkbookData(dataRows) {
-  if (!dataRows.length || !dataRows.some(rowHasData)) {
-    throw new Error("El archivo debe contener al menos una fila de datos valida.");
-  }
-}
-
-function splitRows(rows, rowsPerFile) {
-  const parts = [];
-
-  for (let start = 0; start < rows.length; start += rowsPerFile) {
-    parts.push(rows.slice(start, start + rowsPerFile));
-  }
-
-  return parts;
-}
-
-function createCsvDownloads(fileBaseName, header, parts) {
-  return parts.map((partRows, index) => {
-    const fileName = `${fileBaseName}_parte_${index + 1}.csv`;
-    const rowsToExport = header ? [header, ...partRows] : partRows;
-    const csvContent = toCsv(rowsToExport);
-    const blob = new Blob([`\ufeff${csvContent}`], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    generatedUrls.push(url);
-
-    return {
-      fileName,
-      rowCount: partRows.length,
-      blob,
-      url
-    };
-  });
-}
-
-function toCsv(rows) {
-  return rows.map((row) => row.map(escapeCsvValue).join(",")).join("\r\n");
-}
-
-function escapeCsvValue(value) {
-  const text = valueToText(value);
-  const mustQuote = /[",\r\n]/.test(text);
-  const escaped = text.replace(/"/g, "\"\"");
-
-  return mustQuote ? `"${escaped}"` : escaped;
-}
-
-function valueToText(value) {
-  if (value === null || value === undefined) {
-    return "";
-  }
-
-  if (value instanceof Date) {
-    return value.toISOString();
-  }
-
-  return String(value);
-}
-
-function buildSuccessMessages(file, workbook, totalDataRows, totalFiles) {
-  const firstSheetName = workbook.SheetNames[0];
+function buildSuccessMessages({ sheetName, visibleSheetCount, totalDataRows, parts }) {
   const messages = [
     {
-      text: `Archivos generados correctamente: ${totalFiles} CSV con ${totalDataRows} filas de datos en total.`,
+      text: `Archivos generados correctamente: ${parts.length} CSV con ${totalDataRows} filas de datos en total.`,
       type: "success"
     },
     {
-      text: `Hoja procesada: ${firstSheetName}.`,
+      text: `Hoja procesada: ${sheetName}.`,
       type: "info"
     }
   ];
 
-  if (workbook.SheetNames.length > 1) {
+  if (visibleSheetCount > 1) {
     messages.push({
-      text: `Aviso: ${file.name} tiene ${workbook.SheetNames.length} hojas; se procesó únicamente la primera hoja.`,
+      text: `Se procesó la primera de ${visibleSheetCount} hojas visibles.`,
       type: "warning"
     });
   }
@@ -407,15 +383,18 @@ function buildSuccessMessages(file, workbook, totalDataRows, totalFiles) {
   return messages;
 }
 
-function renderDownloads(downloadItems) {
+async function renderDownloads(downloadItems) {
   downloadsList.innerHTML = "";
   generatedDownloadItems = downloadItems;
   downloadCount.textContent = `${downloadItems.length} ${downloadItems.length === 1 ? "archivo" : "archivos"}`;
   updateDownloadAllButton();
 
-  downloadItems.forEach((item) => {
+  const batchSize = 100;
+  let batch = document.createDocumentFragment();
+  for (const [index, item] of downloadItems.entries()) {
     const link = document.createElement("a");
-    link.href = item.url;
+    link.href = URL.createObjectURL(item.blob);
+    generatedUrls.push(link.href);
     link.download = item.fileName;
     link.className = "download-link";
 
@@ -427,8 +406,14 @@ function renderDownloads(downloadItems) {
     rows.textContent = `${item.rowCount} filas`;
 
     link.append(name, rows);
-    downloadsList.appendChild(link);
-  });
+    batch.appendChild(link);
+    if ((index + 1) % batchSize === 0) {
+      downloadsList.appendChild(batch);
+      batch = document.createDocumentFragment();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  }
+  downloadsList.appendChild(batch);
 }
 
 async function downloadAllFiles() {
@@ -698,10 +683,6 @@ async function leerListaClientesParaEliminar(file) {
 
 function normalizarCliente(value) {
   return limpiarCliente(value).toLowerCase();
-}
-
-function limpiarCliente(value) {
-  return valueToText(value).replace(/^\ufeff/, "").trim();
 }
 
 async function unirClientes(files) {
@@ -980,6 +961,8 @@ function showMessages(messages) {
 }
 
 function clearDownloads() {
+  setSplitResultsLayout(false);
+  splitProgress.hidden = true;
   generatedUrls.forEach((url) => URL.revokeObjectURL(url));
   generatedUrls = [];
   generatedDownloadItems = [];
@@ -1006,23 +989,6 @@ function setDownloadAllState(isDownloading) {
 function updateDownloadAllButton() {
   const isDownloading = downloadAllButton.dataset.loading === "true";
   downloadAllButton.disabled = isDownloading || processButton.disabled || !generatedDownloadItems.length;
-}
-
-function getFileExtension(fileName) {
-  return fileName.split(".").pop().toLowerCase();
-}
-
-function removeFileExtension(fileName) {
-  return fileName.replace(/\.[^/.]+$/, "");
-}
-
-function sanitizeFileBaseName(fileName) {
-  const cleanName = fileName.replace(/[\\/:*?"<>|]+/g, "_").trim();
-  return cleanName || "archivo";
-}
-
-function rowHasData(row) {
-  return row.some((cell) => cell.trim() !== "");
 }
 
 function probarValidacionEncabezado() {

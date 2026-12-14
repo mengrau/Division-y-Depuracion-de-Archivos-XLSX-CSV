@@ -22,7 +22,8 @@ La herramienta permite cortar archivos por numero de filas, unir CSV de clientes
 
 - `index.html`: estructura de la interfaz y carga de dependencias CDN.
 - `styles.css`: estilos visuales, layout responsive, tarjetas, botones y dropzones.
-- `script.js`: logica de validacion, lectura, procesamiento y descarga de archivos.
+- `script.js`: interfaz, estado de procesamiento y descargas.
+- `spreadsheet.js`: lectura y transformación de hojas y CSV, compartidas con el Worker.
 - `favicon.svg`: icono local de la aplicacion.
 - `tests/browser.html`: pruebas de los flujos principales en un navegador real.
 - `.github/workflows/pages.yml`: workflow de despliegue a GitHub Pages.
@@ -86,7 +87,9 @@ El proyecto versiona las referencias a CSS y JavaScript en `index.html` para evi
 
 Se conserva la regla de deteccion del proyecto: si el primer valor de la primera columna empieza por `1`, se procesa desde la primera fila; en caso contrario, se interpreta como encabezado. El encabezado, cuando existe, se conserva en cada CSV generado.
 
-Si el archivo Excel tiene varias hojas, solo se procesa la primera hoja y se muestra un aviso.
+El divisor procesa la primera hoja visible de Excel e indica su nombre en el resultado. Si hay varias hojas visibles, la primera se determina por el orden de las pestañas.
+
+Al dividir un archivo, un Web Worker lee la hoja y genera los CSV mientras la página muestra la etapa actual. La barra indica el avance por partes cuando ya se conoce el total. Al terminar, el formulario se compacta y el resultado se amplía con una transición que respeta la preferencia de movimiento reducido.
 
 En el modulo de archivo maestro puedes elegir **Usar lista unida** o **Subir archivo**. La primera opcion reutiliza en memoria el resultado del modulo 2; la segunda permite cargar una lista independiente en CSV o Excel. Cambiar de opcion conserva las listas y el maestro, pero invalida la descarga anterior para que vuelvas a filtrar con la fuente elegida.
 

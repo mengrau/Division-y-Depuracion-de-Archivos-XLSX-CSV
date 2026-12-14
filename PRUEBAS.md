@@ -3,7 +3,7 @@
 ## Suite de integracion en navegador
 
 Inicia `python -m http.server 8000` y abre `http://localhost:8000/tests/browser.html`.
-La suite ejecuta 18 escenarios con archivos sinteticos y dependencias reales de XLSX y ZIP:
+La suite ejecuta 21 escenarios con archivos sinteticos y dependencias reales de XLSX y ZIP:
 
 - Unir CSV con y sin encabezado y quitar duplicados.
 - Reutilizar la lista en el maestro sin subirla nuevamente.
@@ -13,6 +13,8 @@ La suite ejecuta 18 escenarios con archivos sinteticos y dependencias reales de 
 - Filtrar maestros CSV/Excel, sin encabezado y con todas las filas excluidas.
 - Mantener nombre base, espacios y acentos al agregar `_excluidos.csv`.
 - Bloquear listas vacias, dividir archivos y crear ZIP.
+- Recuperar filas del XLSX que quedan fuera del rango declarado de la primera hoja visible.
+- Omitir hojas ocultas y ampliar el resultado del divisor tras generar los CSV.
 - Verificar favicon, navegacion, ausencia de blur y layout a 320, 390, 768 y 1280 px.
 - Mostrar Ir a Unir CSV solo en movil, mientras no haya una lista preparada.
 - Comprobar las mismas dimensiones, botones y resultados alineados en escritorio con ambas fuentes de clientes; en tablet, el maestro conserva el tamano de las otras cards.

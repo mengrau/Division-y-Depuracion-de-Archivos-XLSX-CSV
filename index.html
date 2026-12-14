@@ -7,7 +7,7 @@
   <meta name="description" content="Divide archivos, une CSV y excluye clientes de tu maestro. Procesamiento local en tu navegador.">
   <title>Archivo — Divide, une y depura</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="stylesheet" href="./styles.css?v=20261112-cards-aligned">
+  <link rel="stylesheet" href="./styles.css?v=20261214-progreso">
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -35,6 +35,7 @@
           <div class="output-panel">
             <div class="output-heading"><h3>Resultado</h3><span id="download-count" class="count-badge">0 archivos</span></div>
             <div id="status-messages" class="messages" role="status"></div>
+            <progress id="split-progress" class="split-progress" aria-label="Progreso de la división" hidden></progress>
             <div id="downloads-list" class="downloads-list"><p class="empty-state">Tus partes aparecerán aquí.</p></div>
             <button id="download-all-button" class="secondary-button" type="button" disabled>Descargar ZIP</button>
           </div>
@@ -73,8 +74,9 @@
     </main>
     <footer class="page-footer"><svg class="icon" aria-hidden="true"><use href="#icon-lock"/></svg><p>Tus archivos se quedan contigo. Se procesan en tu navegador.</p><span>Las listas se conservan hasta recargar.</span></footer>
   </div>
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script id="sheetjs-script" src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="script.js?v=20261112-cards"></script>
+  <script src="spreadsheet.js?v=20261214-progreso"></script>
+  <script src="script.js?v=20261214-progreso"></script>
 </body>
 </html>

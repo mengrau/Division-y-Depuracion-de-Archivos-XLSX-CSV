@@ -156,7 +156,11 @@
     await upload("file-input", [csv("origen.csv", masterText)]);
     byId("rows-input").value = "2";
     click("process-button");
+    assert(!byId("split-progress").hidden);
+    assert(byId("process-button").disabled && byId("file-input").disabled);
+    assert(byId("status-messages").textContent.includes("Procesando archivo"));
     await waitFor(() => !byId("process-button").disabled);
+    assert(byId("split-progress").hidden);
     assert(byId("download-count").textContent === "2 archivos");
     const links = byId("downloads-list").querySelectorAll("a");
     assert(links.length === 2);
@@ -167,6 +171,75 @@
     assert(downloaded.name === "origen_partes_csv.zip");
     const zip = await app.JSZip.loadAsync(await downloaded.blob.arrayBuffer());
     assert(Object.keys(zip.files).length === 2);
+  });
+  await test("División recupera filas fuera del rango declarado por el XLSX", async () => {
+    const workbook = app.XLSX.utils.book_new();
+    app.XLSX.utils.book_append_sheet(workbook, app.XLSX.utils.aoa_to_sheet([
+      ["Codigo", "Nombre"], ["1001", "Ana"], ["1002", "Bea"], ["1003", "Cam"]
+    ]), "Clientes");
+    app.XLSX.utils.book_append_sheet(workbook, app.XLSX.utils.aoa_to_sheet([["Otra hoja"], ["9999"]]), "Otra");
+    const original = app.XLSX.write(workbook, { bookType: "xlsx", type: "array" });
+    const zip = await app.JSZip.loadAsync(original);
+    const sheetPath = "xl/worksheets/sheet1.xml";
+    const xml = await zip.file(sheetPath).async("string");
+    assert(xml.includes('ref="A1:B4"'), "La hoja original debe declarar cuatro filas");
+    zip.file(sheetPath, xml.replace('<dimension ref="A1:B4"', '<dimension ref="A1:B2"'));
+    const data = await zip.generateAsync({ type: "arraybuffer" });
+
+    await upload("file-input", [new app.File([data], "rango_incompleto.xlsx")]);
+    byId("rows-input").value = "2";
+    click("process-button");
+    await waitFor(() => !byId("process-button").disabled);
+    assert(byId("status-messages").textContent.includes("3 filas de datos en total"));
+    assert(byId("status-messages").textContent.includes("primera de 2 hojas visibles"));
+    const links = byId("downloads-list").querySelectorAll("a");
+    assert(links.length === 2);
+    const lastPart = await (await app.fetch(links[1].href)).text();
+    assert(lastPart === "Codigo,Nombre\r\n1003,Cam", lastPart);
+  });
+  await test("División procesa la hoja visible cuando las dos primeras están ocultas", async () => {
+    const workbook = app.XLSX.utils.book_new();
+    for (const [sheetName, visibility, code] of [["Oculta", 1, "1998"], ["Muy oculta", 2, "1999"], ["Visible", 0, "1001"]]) {
+      const sheet = app.XLSX.utils.aoa_to_sheet([["Codigo"], [code]]);
+      app.XLSX.utils.book_append_sheet(workbook, sheet, sheetName);
+      app.XLSX.utils.book_set_sheet_visibility(workbook, sheetName, visibility);
+    }
+    const data = app.XLSX.write(workbook, { bookType: "xlsx", type: "array" });
+    await upload("file-input", [new app.File([data], "hojas_ocultas.xlsx")]);
+    byId("rows-input").value = "2";
+    click("process-button");
+    await waitFor(() => !byId("process-button").disabled);
+    assert(byId("status-messages").textContent.includes("Hoja procesada: Visible."));
+    const links = byId("downloads-list").querySelectorAll("a");
+    assert(links.length === 1);
+    assert(await (await app.fetch(links[0].href)).text() === "Codigo\r\n1001");
+  });
+  await test("División reduce la carga y amplía el resultado en escritorio y móvil", async () => {
+    const card = byId("dividir");
+    const picker = card.querySelector(".file-dropzone");
+    const panel = card.querySelector(".output-panel");
+    const finishAnimation = () => Promise.allSettled(card.getAnimations({ subtree: true }).map((animation) => animation.finished));
+    frame.style.maxWidth = "none";
+    for (const width of [1280, 390]) {
+      frame.style.width = width + "px";
+      await new Promise((resolve) => app.requestAnimationFrame(resolve));
+      await upload("file-input", [csv("origen.csv", masterText)]);
+      assert(!card.classList.contains("has-results"));
+      await finishAnimation();
+      const pickerHeight = picker.offsetHeight;
+      const panelHeight = panel.offsetHeight;
+      byId("rows-input").value = "1";
+      click("process-button");
+      await waitFor(() => !byId("process-button").disabled);
+      assert(card.classList.contains("has-results"));
+      await finishAnimation();
+      assert(picker.offsetHeight < pickerHeight);
+      assert(panel.offsetHeight > panelHeight);
+      assert(byId("downloads-list").querySelectorAll("a").length === 4);
+      assert(!byId("download-all-button").disabled);
+    }
+    await upload("file-input", [csv("nuevo.csv", masterText)]);
+    assert(!card.classList.contains("has-results"));
   });
   await test("Favicon local disponible", async () => {
     const icon = doc.querySelector('link[rel="icon"]');
