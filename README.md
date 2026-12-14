@@ -89,6 +89,8 @@ Se conserva la regla de deteccion del proyecto: si el primer valor de la primera
 
 El divisor procesa la primera hoja visible de Excel e indica su nombre en el resultado. Si hay varias hojas visibles, la primera se determina por el orden de las pestañas.
 
+Antes de dividir, se quitan duplicados por el código de la primera columna. Se conserva la primera fila completa de cada código y las filas sin código se incluyen en la salida. El resultado muestra cuántos duplicados se quitaron.
+
 Al dividir un archivo, un Web Worker lee la hoja y genera los CSV mientras la página muestra la etapa actual. La barra indica el avance por partes cuando ya se conoce el total. Al terminar, el formulario se compacta y el resultado se amplía con una transición que respeta la preferencia de movimiento reducido.
 
 En el modulo de archivo maestro puedes elegir **Usar lista unida** o **Subir archivo**. La primera opcion reutiliza en memoria el resultado del modulo 2; la segunda permite cargar una lista independiente en CSV o Excel. Cambiar de opcion conserva las listas y el maestro, pero invalida la descarga anterior para que vuelvas a filtrar con la fuente elegida.

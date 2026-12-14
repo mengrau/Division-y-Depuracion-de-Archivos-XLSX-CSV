@@ -110,18 +110,35 @@ function createSpreadsheetTools() {
     expandWorksheetRange(worksheet);
     const rows = getRowsFromWorksheet(worksheet);
     const firstDataRow = archivoTieneEncabezado(rows) ? 1 : 0;
-    const totalDataRows = rows.length - firstDataRow;
     if (!rows.some((row, index) => index >= firstDataRow && rowHasData(row))) {
       throw new Error("El archivo debe contener al menos una fila de datos válida.");
     }
 
+    onProgress("Quitando duplicados de la primera columna…");
+    const seenCodes = new Set();
+    const dataRows = rows.filter((row, index) => {
+      if (index < firstDataRow) {
+        return false;
+      }
+      const code = normalizarCliente(row[0]);
+      if (!code) {
+        return true;
+      }
+      if (seenCodes.has(code)) {
+        return false;
+      }
+      seenCodes.add(code);
+      return true;
+    });
+    const totalDataRows = dataRows.length;
+    const duplicateCount = rows.length - firstDataRow - totalDataRows;
     const columnCount = rows.reduce((max, row) => Math.max(max, row.length), 0);
     const [header] = firstDataRow ? normalizeRows([rows[0]], columnCount) : [];
     const fileBaseName = sanitizeFileBaseName(removeFileExtension(file.name));
     const totalParts = Math.ceil(totalDataRows / rowsPerFile);
     const parts = [];
     const progressInterval = Math.ceil(totalParts / 20);
-    for (let start = firstDataRow; start < rows.length; start += rowsPerFile) {
+    for (let start = 0; start < totalDataRows; start += rowsPerFile) {
       const partNumber = parts.length + 1;
       if ((partNumber - 1) % progressInterval === 0) {
         const message = `Generando CSV (${partNumber} de ${totalParts})…`;
@@ -132,7 +149,7 @@ function createSpreadsheetTools() {
         }
       }
 
-      const partRows = normalizeRows(rows.slice(start, start + rowsPerFile), columnCount);
+      const partRows = normalizeRows(dataRows.slice(start, start + rowsPerFile), columnCount);
       const csvSections = header ? [toCsv([header]), "\r\n", toCsv(partRows)] : [toCsv(partRows)];
       parts.push({
         fileName: `${fileBaseName}_parte_${partNumber}.csv`,
@@ -140,7 +157,7 @@ function createSpreadsheetTools() {
         blob: new Blob(["\ufeff", ...csvSections], { type: "text/csv;charset=utf-8;" })
       });
     }
-    return { sheetName, visibleSheetCount, totalDataRows, parts, fileBaseName };
+    return { sheetName, visibleSheetCount, totalDataRows, duplicateCount, parts, fileBaseName };
   }
 
   function toCsv(rows) {
@@ -171,6 +188,10 @@ function createSpreadsheetTools() {
     return valueToText(value).replace(/^\ufeff/, "").trim();
   }
 
+  function normalizarCliente(value) {
+    return limpiarCliente(value).toLowerCase();
+  }
+
   function getFileExtension(fileName) {
     return fileName.split(".").pop().toLowerCase();
   }
@@ -198,6 +219,7 @@ function createSpreadsheetTools() {
     separarEncabezadoYDatos,
     toCsv,
     limpiarCliente,
+    normalizarCliente,
     getFileExtension,
     removeFileExtension,
     sanitizeFileBaseName,

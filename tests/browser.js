@@ -172,6 +172,22 @@
     const zip = await app.JSZip.loadAsync(await downloaded.blob.arrayBuffer());
     assert(Object.keys(zip.files).length === 2);
   });
+  await test("División quita duplicados antes de repartir las filas en CSV", async () => {
+    const rows = [
+      "Codigo,Nombre", "10A,Ana", "1002,Bea", " 10a ,Ana repetida",
+      ",Sin código 1", "1002,Bea repetida", ",Sin código 2"
+    ];
+    await upload("file-input", [csv("duplicados.csv", rows.join("\n"))]);
+    byId("rows-input").value = "2";
+    click("process-button");
+    await waitFor(() => !byId("process-button").disabled);
+    assert(byId("status-messages").textContent.includes("4 filas de datos en total"));
+    assert(byId("status-messages").textContent.includes("Se eliminaron 2 duplicados"));
+    const links = byId("downloads-list").querySelectorAll("a");
+    assert(links.length === 2);
+    assert(await (await app.fetch(links[0].href)).text() === "Codigo,Nombre\r\n10A,Ana\r\n1002,Bea");
+    assert(await (await app.fetch(links[1].href)).text() === "Codigo,Nombre\r\n,Sin código 1\r\n,Sin código 2");
+  });
   await test("División recupera filas fuera del rango declarado por el XLSX", async () => {
     const workbook = app.XLSX.utils.book_new();
     app.XLSX.utils.book_append_sheet(workbook, app.XLSX.utils.aoa_to_sheet([

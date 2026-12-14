@@ -8,6 +8,7 @@ const {
   separarEncabezadoYDatos,
   toCsv,
   limpiarCliente,
+  normalizarCliente,
   getFileExtension,
   removeFileExtension,
   sanitizeFileBaseName,
@@ -361,10 +362,13 @@ function getFirstWorksheet(workbook) {
   return workbook.Sheets[workbook.SheetNames[0]];
 }
 
-function buildSuccessMessages({ sheetName, visibleSheetCount, totalDataRows, parts }) {
+function buildSuccessMessages({ sheetName, visibleSheetCount, totalDataRows, duplicateCount, parts }) {
+  const duplicateSummary = duplicateCount === 1
+    ? "Se eliminó 1 duplicado."
+    : `Se eliminaron ${duplicateCount} duplicados.`;
   const messages = [
     {
-      text: `Archivos generados correctamente: ${parts.length} CSV con ${totalDataRows} filas de datos en total.`,
+      text: `Archivos generados correctamente: ${parts.length} CSV con ${totalDataRows} filas de datos en total. ${duplicateSummary}`,
       type: "success"
     },
     {
@@ -679,10 +683,6 @@ async function leerListaClientesParaEliminar(file) {
     values,
     keys: new Set(values.map(normalizarCliente))
   };
-}
-
-function normalizarCliente(value) {
-  return limpiarCliente(value).toLowerCase();
 }
 
 async function unirClientes(files) {
